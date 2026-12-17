@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,"><title>Asas da UFS • Natal DCOMP</title>
+<link rel="preload" as="image" href="/aviadores.png"><link rel="preload" as="image" href="/capitao.png"><link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg width="57" height="38" viewBox="0 0 60 40" fill="currentColor"><path d="M30 1 35 16 60 9 56 16 35 22 33 31 40 34 40 37 30 35 20 37 20 34 27 31 25 22 4 16 0 9 25 16Z"/><path d="m7 20 15 5 1 5-13-5m43-5-15 5-1 5 13-5"/></svg><span>NATAL DCOMP <b>26</b></span></div>
+  <button id="connection"><i></i><span>Buscando avião</span></button>
+</header>
+<main>
+  <small>UFS &nbsp; / &nbsp; SÃO CRISTÓVÃO • SE</small>
+  <h1>ASAS <em>DA</em><br><strong>UFS</strong></h1>
+  <section>
+    <small id="number"></small>
+    <div class="row"><h2 id="route"></h2><button id="prev" aria-label="Trajeto anterior">‹</button><button id="next" aria-label="Próximo trajeto">›</button></div>
+    <p id="detail"></p>
+  </section>
+  <div id="axes" hidden></div>
+  <button class="primary" id="play" disabled>Aguardando avião</button>
+  <button id="keyboard">Jogar com teclado</button>
+<nav><button id="scores">Placar</button><button id="cup">Campeonato</button><button id="help">Como voar</button></nav></main>
+<div id="hud" hidden><canvas id="wind"></canvas><div id="count"></div>
+  <div id="radio" role="status" hidden><div class="face captain"></div><div><small>CAP. KALIL BISPO</small><p></p></div></div>
+  <div id="pilot"></div><div id="alert"></div><div id="timer"></div><div id="progress"></div>
+  <div id="hint"></div><div id="dash">
+ <canvas class="mirror" width="320" height="128"></canvas>
+ <div class="dial"><span>KM/H</span><strong id="speed"></strong><div id="power"></div></div>
+ <div id="plan"></div>
+ <div class="readouts"><div id="stats"></div>
+  <button id="pause">Ⅱ &nbsp; Pausar</button></div><canvas class="mirror" width="320" height="128"></canvas></div>
+  <div id="touch"><button data-key="ArrowLeft">←</button><button data-key="ArrowRight">→</button><button data-key="ArrowDown">↓</button><button data-key="ArrowUp">↑</button></div>
+</div>
+<aside><small id="mapTitle">PLANO DE VOO</small><canvas id="map" width="400" height="300"></canvas></aside>
+<footer><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a></footer>
+<dialog><small id="label"></small><h2 id="title"></h2><p id="description"></p><div id="extra"></div><button class="primary" id="confirm"></button><button id="back">Voltar ao menu</button></dialog>
+<script type="module" src="/main.js"></script>
+</body></html>

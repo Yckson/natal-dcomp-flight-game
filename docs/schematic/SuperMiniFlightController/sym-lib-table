@@ -1,0 +1,6 @@
+(sym_lib_table
+	(version 7)
+	(lib (name "FlightController") (type "KiCad") (uri "${KIPRJMOD}/FlightController.kicad_sym") (options "") (descr ""))
+	(lib (name "AZDelivery") (type "KiCad") (uri "${KIPRJMOD}/Libraries/KiCAD-AZDelivery-main/AZDelivery.kicad_sym") (options "") (descr ""))
+	(lib (name "tp4056") (type "KiCad") (uri "${KIPRJMOD}/Libraries/kicad-tp4056-master/tp4056.kicad_sym") (options "") (descr ""))
+)

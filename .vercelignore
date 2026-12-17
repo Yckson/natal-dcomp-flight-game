@@ -1,0 +1,8 @@
+firmware/
+docs/
+build/
+*.tmp
+*.local
+node_modules/
+dist/
+preview.mjs
