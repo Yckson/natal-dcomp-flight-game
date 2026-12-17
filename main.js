@@ -1,6 +1,8 @@
+import {animateTitle} from './title.js'
+import {icon} from './icons.js'
 import {routes,laps,start,advance,physicalPose,maneuver} from './flight.js'
 import {course,draw} from './world.js'
-import {listen} from './controller.js'
+import {listen,trimController,measureNeutral} from './controller.js'
 import campus from './ufs.json'
 
 const $=id=>document.getElementById(id)
@@ -8,9 +10,11 @@ const panel=document.querySelector('dialog'), menu=document.querySelector('main'
 const ctx=$('map').getContext('2d')
 let route,choice=0,p,axes,mode='menu',physical=false,elapsed=0,notice='',until=0
 const keys=new Set()
+const recentSamples=[]
+let trim=trimController(read('ufs.neutral',null))
 const time=s=>Math.floor(Math.round(s*100)/6000)+':'+(Math.round(s*100)%6000/100).toFixed(2).padStart(5,'0')
 import {createCup,pairing,submit,patrol,capture,replay} from './competition.js'
-import {fx,track,motor,toggle} from './sound.js'
+import {fx,track,motor,toggle,startAudio} from './sound.js'
 
 function read(key,fallback){
   try{return JSON.parse(localStorage.getItem(key))??fallback}catch{return fallback}
@@ -46,28 +50,41 @@ function radar(ghost){
   ctx.scale(scale,scale)
   ctx.translate(-(Math.max(...xs)+Math.min(...xs))/2,-(Math.max(...zs)+Math.min(...zs))/2)
   if(cachedRoute!==route){
-  ctx.lineWidth=4
-  ctx.strokeStyle='#7399aa60'
-  for(const line of campus.road){
+    ctx.save()
+    ctx.resetTransform()
+    ctx.fillStyle='#081332'
+    ctx.fillRect(0,0,400,300)
+    ctx.fillStyle='#152858'
+    for(let i=0;i<400;i+=25){
+      ctx.fillRect(i,0,2,300)
+      ctx.fillRect(0,i,400,2)
+    }
+    ctx.restore()
+    ctx.lineWidth=4
+    ctx.strokeStyle='#316499'
+    for(const line of campus.road){
+      ctx.beginPath()
+      line.forEach(([x,z])=>ctx.lineTo(x,z))
+      ctx.stroke()
+    }
+    ctx.fillStyle='#224373'
+    for(const line of campus.roof){
+      ctx.beginPath()
+      line.forEach(([x,z])=>ctx.lineTo(x,z))
+      ctx.fill()
+    }
+    ctx.strokeStyle='#050823'
+    ctx.lineWidth=12/scale
     ctx.beginPath()
-    line.forEach(([x,z])=>ctx.lineTo(x,z))
+    route.points.forEach(([x,,z])=>ctx.lineTo(x,z))
     ctx.stroke()
-  }
-  ctx.fillStyle='#90b7c64d'
-  for(const line of campus.roof){
-    ctx.beginPath()
-    line.forEach(([x,z])=>ctx.lineTo(x,z))
-    ctx.fill()
-  }
-  ctx.strokeStyle='#ffdc50'
-  ctx.lineWidth=3/scale
-  ctx.beginPath()
-  route.points.forEach(([x,,z])=>ctx.lineTo(x,z))
-  ctx.stroke()
-  const cache=backdrop.getContext('2d')
-  cache.clearRect(0,0,400,300)
-  cache.drawImage(ctx.canvas,0,0)
-  cachedRoute=route
+    ctx.strokeStyle='#ffb026'
+    ctx.lineWidth=6/scale
+    ctx.stroke()
+    const cache=backdrop.getContext('2d')
+    cache.clearRect(0,0,400,300)
+    cache.drawImage(ctx.canvas,0,0)
+    cachedRoute=route
   }else{
     ctx.save()
     ctx.resetTransform()
@@ -75,10 +92,12 @@ function radar(ghost){
     ctx.restore()
   }
   route.points.slice(0,route.gates+1).forEach(([x,,z],i)=>{
-    ctx.beginPath()
-    ctx.arc(x,z,(i===(p.index-1)%route.gates+1?10:6)/scale,0,Math.PI*2)
-    ctx.fillStyle=i<=(p.index-1)%route.gates?'#61cabc':'#ffdc50'
-    ctx.fill()
+    const active=i===(p.index-1)%route.gates+1
+    const r=(active?12:7)/scale
+    ctx.fillStyle='#080929'
+    ctx.fillRect(x-r,z-r,r*2,r*2)
+    ctx.fillStyle=active?'#56ffff':i<=(p.index-1)%route.gates?'#32de96':'#fffba1'
+    ctx.fillRect(x-r*.7,z-r*.7,r*1.4,r*1.4)
   })
   if(ghost){
     ctx.fillStyle='#62ffe3'
@@ -90,7 +109,11 @@ function radar(ghost){
   ctx.rotate(p.yaw)
   ctx.scale(1/scale,1/scale)
   ctx.fillStyle='white'
-  ctx.fill(new Path2D('M0 -17 L12 14 L0 8 L-12 14 Z'))
+  const marker=new Path2D('M0 -22 L5 -10 L5 -5 L19 4 L19 9 L5 5 L4 14 L9 18 L-9 18 L-4 14 L-5 5 L-19 9 L-19 4 L-5 -5 L-5 -10 Z')
+  ctx.strokeStyle='#e63640'
+  ctx.lineWidth=6
+  ctx.stroke(marker)
+  ctx.fill(marker)
   ctx.restore()
 }
 function status(){
@@ -99,7 +122,7 @@ function status(){
   $('connection').classList.toggle('online',!!axes)
   $('connection').lastElementChild.textContent=axes?'Avião conectado':'Buscando avião'
   $('play').disabled=!axes
-  $('play').textContent=axes?'Iniciar voo   →':'Aguardando avião'
+  $('play').lastElementChild.textContent=axes?'Iniciar voo':'Aguardando avião'
   if(!axes&&physical&&mode==='flight')pause()
   if(mode==='pause'&&physical){
     $('confirm').disabled=!axes
@@ -115,7 +138,7 @@ function modal(label,title,description,button,action){
   $('label').textContent=label
   $('title').textContent=title
   $('description').textContent=description
-  $('confirm').textContent=button
+  $('confirm').lastElementChild.textContent=button
   $('confirm').disabled=false
   $('confirm').onclick=()=>{panel.close();action()}
   panel.showModal()
@@ -186,7 +209,7 @@ function registration(hardware){
 function leaderboard(){
   modal('MELHORES TEMPOS',route.name,ranking.length?'Dez melhores voos neste navegador.':'Complete um voo para abrir o placar.','Fechar',home)
   $('back').hidden=true
-  ranking.forEach((r,i)=>listRow((i+1)+'. '+r.name+'  ·  '+names[r.portrait]+'  ·  '+time(r.time)+(i===0?'  ◇ Fantasma':''),i===0).prepend(face(r.portrait)))
+  ranking.forEach((r,i)=>listRow((i+1)+'. '+r.name+'  ·  '+names[r.portrait]+'  ·  '+time(r.time)+(i===0?'  Fantasma':''),i===0).prepend(face(r.portrait)))
   const history=read('ufs.3laps.history.'+choice,[])
   if(history.length)element('small','ÚLTIMAS CORRIDAS')
   for(const r of history)listRow(r.name+' • '+(r.busted?'Preso • derrota':time(r.time))+(r.cup?' • Copa':''))
@@ -223,7 +246,7 @@ function bracket(){
       const seconds=result?.times[j]??(active&&j===0?cup.first?.time:null)
       const player=cup.players[2*i+j]||'—'
       const arrested=result?.busted===j||(active&&j===0&&cup.first?.busted)
-      return (player===result?.winner?'★ ':'')+player+(arrested?' (Preso)':seconds?' '+time(seconds):'')
+      return (player===result?.winner?'Venceu • ':'')+player+(arrested?' (Preso)':seconds?' '+time(seconds):'')
     })
     listRow(pair.join('  ×  '),active)
   }
@@ -263,7 +286,9 @@ function fly(hardware){
   $('count').textContent='3'
   $('alert').textContent=''
   $('timer').textContent=time(0)
-  $('hint').textContent='Prepare-se'
+  $('hint').lastElementChild.textContent='Prepare-se'
+  $('hint').querySelector('svg')?.remove()
+  $('hint').dataset.symbol=''
   $('pilot').textContent=name
   $('speed').textContent='0'
   $('power').textContent=''
@@ -276,7 +301,7 @@ function fly(hardware){
   document.body.classList.add('flying')
   track(inCup?4:choice+1)
   motor(0)
-  message(physical?'Azul • turbo':'Q / E • rolar   ↻   Espaço • looping',2)
+  message(physical?'Azul • turbo':'Q / E • rolar   /   Espaço • looping',2)
 }
 function pause(){
   if(mode!=='flight')return
@@ -369,7 +394,7 @@ function step(dt){
   if(event==='pass'){
     if(p.boost===2.25)boosts++
     fx(p.boost===2.25?'boost':'pass')
-    message(p.boost===2.25?'TURBO ⚡':'Arco '+(p.index-1)+' ✓',.8)
+    message(p.boost===2.25?'TURBO':'Arco '+(p.index-1)+' OK',.8)
     if((p.index-1)%route.gates===0)message('Volta '+(1+(p.index-1)/route.gates)+' de '+laps,1.5)
   }
   if(police)fx(police)
@@ -387,15 +412,21 @@ function step(dt){
   const [x,y,z]=route.points[p.index]
   const delta=Math.atan2(x-p.x,p.z-z)-p.yaw
   const angle=Math.atan2(Math.sin(delta),Math.cos(delta))
-  const direction=Math.abs(angle)<.09?'':angle>0?'Direita →':'← Esquerda'
-  const vertical=Math.abs(y-p.y)<route.radius*.42?'':y>p.y?' ↑ Suba':' ↓ Desça'
-  $('hint').textContent=elapsed<until?notice:(direction+vertical||'◎')+'  '+Math.round(Math.hypot(x-p.x,z-p.z))+' m'
+  const direction=Math.abs(angle)<.09?'':angle>0?'Direita':'Esquerda'
+  const vertical=Math.abs(y-p.y)<route.radius*.42?'':y>p.y?' Suba':' Desça'
+  const hint=$('hint')
+  const symbol=elapsed<until?(notice==='TURBO'?'boost':''):direction?(angle>0?'right':'left'):vertical?(y>p.y?'up':'down'):'target'
+  if(hint.dataset.symbol!==symbol){
+    hint.dataset.symbol=symbol
+    hint.replaceChildren(...(symbol?[icon(symbol)]:[]),document.createElement('span'))
+  }
+  hint.lastElementChild.textContent=elapsed<until?notice:(direction+vertical).trim()+'  '+Math.round(Math.hypot(x-p.x,z-p.z))+' m'
   $('timer').textContent=time(elapsed)
   $('progress').textContent='VOLTA '+Math.ceil(p.index/route.gates)+' / '+laps+' • ARCO '+(1+(p.index-1)%route.gates)+' / '+route.gates
-  $('pilot').textContent=name+(rival?'\n◇ '+rival.name+' '+(rival.busted?'Preso':time(rival.time)):'')
+  $('pilot').textContent=name+(rival?'\n'+rival.name+' '+(rival.busted?'Preso':time(rival.time)):'')
   $('stats').textContent='ALT '+Math.round(p.y)+' m'
   $('speed').textContent=Math.round(p.speed*3.6)
-  $('power').textContent=p.boost?'⚡ '+p.boost.toFixed(1)+' s':p.dive>.45?'▼':''
+  $('power').textContent=p.boost?'Turbo '+p.boost.toFixed(1)+' s':p.dive>.45?'Pique':''
 }
 
 $('prev').onclick=()=>select(choice-1)
@@ -412,12 +443,36 @@ $('help').onclick=()=>modal('ESC • PAUSAR','Como voar',
   'Entendi',home)
 $('connection').onclick=()=>{
   if(mode!=='menu')return pause()
+  if(axes?.length===5){
+    modal('CONTROLE WI-FI','Avião conectado',
+      'Para ajustar o voo reto, mantenha o avião nivelado e imóvel por dois segundos. Depois pressione Centralizar. O ajuste vale apenas neste navegador.',
+      'Centralizar',()=>{})
+    $('confirm').onclick=()=>{
+      const neutral=measureNeutral(recentSamples)
+      if(!neutral){
+        $('description').textContent=axes?'Mantenha o avião nivelado e imóvel por dois segundos e tente novamente.':'Reconecte o avião para centralizar.'
+        return
+      }
+      trim=trimController(neutral)
+      const saved=save('ufs.neutral',neutral)
+      panel.close()
+      modal('CONTROLE WI-FI','Avião centralizado',saved?'Ajuste salvo neste navegador.':'Ajuste válido até recarregar a página.','Entendi',()=>{})
+    }
+    return
+  }
   modal('CONTROLE WI-FI',axes?'Avião conectado':'Conectar o avião',
     'Ligue a ESP e deixe o avião nivelado. Use a mesma rede Wi-Fi no computador e permita acesso à rede local no Chrome.\n\nO jogo procura aviao-dcomp.local automaticamente. Feche outras abas do jogo se o controle estiver ocupado.',
     'Entendi',()=>{})
 }
 panel.oncancel=e=>{e.preventDefault();if(mode==='menu')panel.close();else if(!$('confirm').disabled)$('confirm').click()}
 window.addEventListener('keydown',e=>{
+  if(document.body.classList.contains('splash')){
+    if(e.key==='Enter'||e.code==='Space'){
+      e.preventDefault()
+      enterMenu()
+    }
+    return
+  }
   if(e.code==='KeyM'&&!e.repeat&&e.target.tagName!=='INPUT'){toggle();return}
   if(panel.open){
     if(e.key==='Enter'&&e.target.tagName==='INPUT')$('confirm').click()
@@ -435,21 +490,31 @@ for(const b of document.querySelectorAll('[data-key]')){
   b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)}
   b.onlostpointercapture=()=>keys.delete(b.dataset.key)
 }
-window.addEventListener('pointerdown',()=>track(0),{once:true})
+function enterMenu(){
+  window.removeEventListener('click',enterMenu)
+  startAudio()
+  document.body.classList.remove('splash')
+}
+window.addEventListener('click',enterMenu)
 status()
 select(0)
 listen(sample=>{
   const first=!axes
-  axes=sample
+  if(sample.length===5&&mode==='menu'){
+    recentSamples.push(sample)
+    if(recentSamples.length>50)recentSamples.shift()
+  }else recentSamples.length=0
+  axes=trim(sample)
   if(first)status()
   if(mode==='menu'){
     const [turn,lift]=axes
     const axis=(value,negative,positive)=>value===0?'Neutro':(value<0?negative:positive)+' '+Math.round(100*Math.abs(value))+'%'
-    $('axes').textContent=axes[4]<0?'Voo invertido':axis(turn,'← Esquerda','Direita →')+'  •  '+axis(lift,'↓ Descer','↑ Subir')
+    $('axes').textContent=axes[4]<0?'Voo invertido':axis(turn,'Esquerda','Direita')+'  •  '+axis(lift,'Descer','Subir')
   }
-},()=>{axes=null;status()})
+},()=>{recentSamples.length=0;axes=null;status()})
 let last=performance.now()
 function frame(now){
+  if(mode==='menu'&&!panel.open)animateTitle(now)
   let dt=Math.min((now-last)/1000,.25)
   last=now
   while(mode==='flight'&&dt>0){
@@ -462,12 +527,11 @@ function frame(now){
     draw(p,false,elapsed,null,chase,t)
     if(t>.75)finish(true)
   }
-  if(mode==='flight'||mode==='menu'){
-    const playing=mode==='flight'
-    const pose=playing&&rival?replay(rival.track,elapsed):null
+  if(mode==='flight'){
+    const pose=rival?replay(rival.track,elapsed):null
     if(pose)pose.physical=rival.physical
-    if(playing)radar(pose)
-    draw(p,!playing,now/1000,pose,playing?chase:null)
+    radar(pose)
+    draw(p,false,now/1000,pose,chase)
   }
   requestAnimationFrame(frame)
 }

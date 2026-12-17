@@ -1,9 +1,15 @@
 import {zzfx,ZZFX} from 'zzfx'
 
 const tracks=Object.values(import.meta.glob('./ost/*.mp3',{eager:true,query:'?url',import:'default'}))
-const music=new Audio()
+const music=document.getElementById('music')
+music.src=tracks[0]
+music.loop=true
 music.volume=.38
-let current=-1,muted=false,engine,gain
+let current=0,muted=false,engine,gain
+export function startAudio(){
+  ZZFX.audioContext.resume()
+  track(0)
+}
 export function track(index){
   if(current!==index){
     current=index
